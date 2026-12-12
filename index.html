@@ -18,6 +18,7 @@
   <div class="field"><label>Adresse e-mail</label><input id="email" type="email" autocomplete="email" placeholder="vous@exemple.com"></div>
   <div class="field"><label>Mot de passe</label><input id="password" type="password" autocomplete="current-password" minlength="8" placeholder="8 caractères minimum"></div>
   <div class="row"><button class="primary" id="login">Se connecter</button><button id="signup">Créer mon compte</button></div>
+  <div class="row"><button type="button" id="forgot">Mot de passe oublié ?</button></div>
   <p class="muted" id="authmsg" aria-live="polite"></p>
 </section>
 <div id="app" class="shell hidden">
@@ -151,11 +152,22 @@
  <div class="panel"><h3>Journal des activités de la boutique</h3><p class="muted">Historique des créations, modifications et suppressions effectuées par les utilisateurs. Visible uniquement par le propriétaire.</p><div class="scroll"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Module</th><th>Détail</th></tr></thead><tbody id="managerAuditRows"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div></div>
 </section>
 </main></div>
+<div id="pwSetup" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(16,43,32,.94);align-items:center;justify-content:center;padding:16px">
+ <div style="background:#fff;border-radius:14px;padding:20px;max-width:380px;width:100%">
+  <h2 style="margin:0 0 6px">Créez votre mot de passe</h2>
+  <p class="muted" style="margin:0 0 12px">Choisissez un mot de passe personnel. Vous l'utiliserez avec votre adresse e-mail <strong id="pwEmail"></strong> pour vous reconnecter à NsokoSmart.</p>
+  <div class="field"><label>Nouveau mot de passe</label><input id="pwNew" type="password" autocomplete="new-password" minlength="8" placeholder="8 caractères minimum"></div>
+  <div class="field"><label>Confirmer le mot de passe</label><input id="pwConfirm" type="password" autocomplete="new-password" minlength="8"></div>
+  <div class="row"><button class="primary" id="pwSave" type="button">Enregistrer mon mot de passe</button></div>
+  <p class="muted" id="pwMsg" aria-live="polite"></p>
+ </div>
+</div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
 const SUPABASE_URL='https://ggoboqicyofshllpjysu.supabase.co';
 const SUPABASE_KEY='sb_publishable_WQgs1FUMGmZ32nBrHoB8cw_184ala6e';
+const AUTH_FLOW=((location.hash+location.search).match(/type=(invite|recovery)/)||[])[1]||null;
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let user=null,shops=[],shop=null,isAdmin=false,isManager=false,cache={products:[],customers:[],sales:[],saleItems:[],purchases:[],purchaseItems:[],expenses:[],cash:[],debts:[],repayments:[],subscription:null,plans:[],subPayments:[]};
@@ -217,7 +229,12 @@ async function boot(){const {data,error}=await db.auth.getSession();if(error){to
 $('login').onclick=async()=>{setMsg('authmsg','Connexion…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});setMsg('authmsg',error?error.message:'')};
 $('signup').onclick=async()=>{setMsg('authmsg','Création du compte…');const {data,error}=await db.auth.signUp({email:$('email').value.trim(),password:$('password').value});setMsg('authmsg',error?error.message:(data.session?'Compte créé.':'Compte créé. Vérifiez votre e-mail pour confirmer votre adresse.'))};
 $('logout').onclick=async()=>{await db.auth.signOut()};
-async function enter(u){user=u;isAdmin=user.app_metadata?.role==='admin';$('adminNav').classList.toggle('hidden',!isAdmin);$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('userline').textContent=user.email||'Compte connecté';$('accountEmail').textContent=user.email||'';await loadShops()}
+async function needsPassword(u){if(u.user_metadata?.password_set)return AUTH_FLOW==='recovery';if(AUTH_FLOW||u.invited_at)return true;try{const {data}=await db.auth.getSession();const t=data.session?.access_token;const pl=JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));const m=(pl.amr||[]).map(x=>x.method);if(m.includes('password')||m.includes('email/signup'))return false;return m.some(x=>['invite','otp','magiclink','recovery'].includes(x))}catch(e){return false}}
+function openPwSetup(){$('pwEmail').textContent=user?.email||'';$('pwNew').value='';$('pwConfirm').value='';$('pwMsg').textContent='';$('pwSetup').style.display='flex'}
+$('pwSave').onclick=async()=>{const a=$('pwNew').value,b=$('pwConfirm').value;if(a.length<8){$('pwMsg').textContent='8 caractères minimum.';return}if(a!==b){$('pwMsg').textContent='Les deux mots de passe ne sont pas identiques.';return}$('pwMsg').textContent='Enregistrement…';const {error}=await db.auth.updateUser({password:a,data:{password_set:true}});if(error){$('pwMsg').textContent=error.message;return}user.user_metadata={...(user.user_metadata||{}),password_set:true};$('pwSetup').style.display='none';toast('Mot de passe enregistré. Utilisez-le pour vos prochaines connexions.')};
+$('forgot').onclick=async()=>{const email=$('email').value.trim();if(!email){setMsg('authmsg','Saisissez d\u2019abord votre adresse e-mail.');return}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});setMsg('authmsg',error?error.message:'Si cette adresse a un compte, un lien de réinitialisation vient d\u2019être envoyé.')};
+
+async function enter(u){user=u;isAdmin=user.app_metadata?.role==='admin';$('adminNav').classList.toggle('hidden',!isAdmin);$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('userline').textContent=user.email||'Compte connecté';$('accountEmail').textContent=user.email||'';if(await needsPassword(u))openPwSetup();await loadShops()}
 async function loadShops(){const {data,error}=await db.from('shops').select('id,name,currency,created_at,owner_id').order('created_at');if(error)throw error;shops=data||[];$('shopSelect').innerHTML=shops.map(s=>`<option value="${s.id}">${esc(s.name)} · ${s.currency}</option>`).join('')||'<option value="">Aucune boutique</option>';if(!shops.length){shop=null;showPage('settings');toast('Créez votre première boutique pour commencer.');return}const previous=$('shopSelect').value;shop=shops.find(s=>s.id===previous)||shops[0];$('shopSelect').value=shop.id;applyShopRole();await loadAll()}
 function applyShopRole(){isManager=!!shop&&shop.owner_id!==user.id;$('managersNav').classList.toggle('hidden',isManager);$('shopForm').closest('.panel').classList.toggle('hidden',isManager);$('subscription').classList.toggle('manager-hidden',isManager);document.querySelectorAll('#nav button[data-page="subscription"],#nav button[data-page="settings"],#nav button[data-page="supervision"]').forEach(b=>b.classList.toggle('hidden',isManager));$('shopSelect').disabled=shops.length<2;$('exportBackup').hidden=isManager;$('restoreBackup').hidden=isManager;$('resetShop').closest('.panel').hidden=isManager;if(isManager&&$('heading').textContent==='Paramètres')showPage('dashboard')}
 
