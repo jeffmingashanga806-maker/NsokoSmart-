@@ -983,7 +983,7 @@ $("managerForm").onsubmit = async (e) => {
 $("refreshManagers").onclick = () => loadManagers().catch((e) => toast(e.message));
 async function loadAdmin() {
   if (!isAdmin) return;
-  const [shopsRes, payRes, plansRes] = await Promise.all([db.from("shops").select("id,name,owner_id,currency").order("created_at", { ascending: false }), db.from("subscription_payments").select("*").order("created_at", { ascending: false }), db.from("subscription_plans").select("*").order("monthly_price")]);
+  const [shopsRes, payRes, plansRes] = await Promise.all([db.rpc("admin_list_shops"), db.from("subscription_payments").select("*").order("created_at", { ascending: false }), db.from("subscription_plans").select("*").order("monthly_price")]);
   if (shopsRes.error || payRes.error || plansRes.error) throw shopsRes.error || payRes.error || plansRes.error;
   const allShops = shopsRes.data || [], payments = payRes.data || [], plans = plansRes.data || [];
   $("adminShopsCount").textContent = allShops.length;
