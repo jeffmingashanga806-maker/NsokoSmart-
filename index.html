@@ -479,6 +479,9 @@ function applyShopRole() {
   $("exportBackup").hidden = isManager;
   $("restoreBackup").hidden = isManager;
   $("resetShop").closest(".panel").hidden = isManager;
+  $("sCustomer").closest(".field").classList.toggle("hidden", isManager);
+  if (isManager) $("sMethod").querySelector('option[value="credit"]').disabled = true;
+  else $("sMethod").querySelector('option[value="credit"]').disabled = false;
   if (isManager && $("heading").textContent === "Param\xE8tres") showPage("dashboard");
 }
 $("shopSelect").onchange = async () => {
@@ -546,13 +549,13 @@ async function loadAll() {
   } else managerCanTransact = false;
   const result = await Promise.all([
     fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,stock_quantity,minimum_stock,currency,created_at"),
-    fetchAllRows("customers", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("customers", shopId),
     fetchAllRows("sales", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("purchases", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("expenses", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("cash_movements", shopId),
-    fetchAllRows("customer_debts", shopId),
-    fetchAllRows("debt_repayments", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("customer_debts", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("debt_repayments", shopId),
     isManager ? Promise.resolve({data:null,error:null}) : db.from("shop_subscriptions").select("*").eq("shop_id", shopId).maybeSingle(),
     isManager ? Promise.resolve({data:[],error:null}) : db.from("subscription_plans").select("*").eq("active", true).order("monthly_price"),
     isManager ? Promise.resolve([]) : fetchAllRows("subscription_payments", shopId)
@@ -565,7 +568,7 @@ async function loadAll() {
   cache.subPayments = result[10];
   const saleIds = cache.sales.map((x) => x.id), purchaseIds = cache.purchases.map((x) => x.id);
   [cache.saleItems, cache.purchaseItems] = await Promise.all([
-    saleIds.length ? fetchRowsByIds("sale_items", "sale_id", saleIds, "id,sale_id,product_id,product_name,quantity,unit_price,line_total") : [],
+    !isManager && saleIds.length ? fetchRowsByIds("sale_items", "sale_id", saleIds, "id,sale_id,product_id,product_name,quantity,unit_price,line_total") : [],
     isManager || !purchaseIds.length ? [] : fetchRowsByIds("purchase_items", "purchase_id", purchaseIds, "id,purchase_id,product_id,product_name,quantity,line_total")
   ]);
   if (!isManager) {
@@ -808,6 +811,10 @@ $("saleForm").onsubmit = async (e) => {
   }
   if (cash + mobile > total) {
     toast("Le montant re\xE7u d\xE9passe le total.");
+    return;
+  }
+  if (isManager && total - cash - mobile > 0) {
+    toast("Le gérant doit encaisser la totalité de la vente. Les ventes à crédit sont réservées au propriétaire.");
     return;
   }
   if (total - cash - mobile > 0 && !customer) {
