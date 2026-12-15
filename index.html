@@ -234,7 +234,7 @@ function subPlanLabel() {
 }
 function showPage(id) {
   var _a;
-  if (isManager && !["dashboard", "sales"].includes(id)) {
+  if (isManager && id !== "sales") {
     id = "dashboard";
   }
   document.querySelectorAll(".view").forEach((x) => x.classList.add("hidden"));
@@ -473,7 +473,7 @@ function applyShopRole() {
   $("subscription").classList.toggle("manager-hidden", isManager);
   document.querySelectorAll("#nav button").forEach((b) => {
     const page = b.dataset.page;
-    b.classList.toggle("hidden", isManager && !["dashboard", "sales"].includes(page));
+    b.classList.toggle("hidden", isManager && page !== "sales");
   });
   $("shopSelect").disabled = shops.length < 2;
   $("exportBackup").hidden = isManager;
@@ -482,7 +482,7 @@ function applyShopRole() {
   $("sCustomer").closest(".field").classList.toggle("hidden", isManager);
   if (isManager) $("sMethod").querySelector('option[value="credit"]').disabled = true;
   else $("sMethod").querySelector('option[value="credit"]').disabled = false;
-  if (isManager && $("heading").textContent === "Param\xE8tres") showPage("dashboard");
+  if (isManager) showPage("sales");
 }
 $("shopSelect").onchange = async () => {
   shop = shops.find((s) => s.id === $("shopSelect").value) || null;
