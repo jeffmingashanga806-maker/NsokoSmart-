@@ -26,7 +26,7 @@
 <div id="app" class="shell hidden">
 <aside class="side">
   <div class="logo"><img class="logo-mark" src="icon-192.png" width="38" height="38" alt="">NsokoSmart</div><div class="tag">Gestion commerciale cloud</div>
-  <div class="field"><label>Boutique active</label><select id="shopSelect"></select></div>
+  <div class="field"><label>Rechercher une boutique</label><input id="shopSearch" type="search" placeholder="Nom de la boutique…"></div><div class="field"><label>Boutique active</label><select id="shopSelect"></select></div>
   <nav id="nav">
     <button class="active" data-page="dashboard">▦ Accueil</button>
     <button data-page="supervision">◉ Supervision à distance</button>
@@ -82,7 +82,7 @@
   <div class="field"><label>Seuil d'alerte</label><input id="pMin" type="number" min="0" step="any" value="5" required></div>
   <button class="primary write-action">Enregistrer</button>
  </form></div>
- <div class="panel"><div class="row"><h3>Catalogue</h3><span class="muted right" id="productCount"></span></div><div class="scroll"><table><thead><tr><th>Produit</th><th>Achat</th><th>Vente</th><th>Stock</th><th>Seuil</th><th>État</th><th></th></tr></thead><tbody id="productsRows"></tbody></table></div></div>
+ <div class="panel"><div class="row"><h3>Catalogue</h3><span class="muted right" id="productCount"></span></div><div class="field"><label>Rechercher un produit</label><input id="productSearch" type="search" placeholder="Tapez le nom du produit…"></div><div class="scroll"><table><thead><tr><th>Produit</th><th>Achat</th><th>Vente</th><th>Stock</th><th>Seuil</th><th>État</th><th></th></tr></thead><tbody id="productsRows"></tbody></table></div></div>
 </section>
 
 <section id="customers" class="view hidden">
@@ -92,7 +92,7 @@
 
 <section id="sales" class="view hidden">
  <div class="panel"><h3>Enregistrer une vente</h3><form id="saleForm">
-  <div id="saleLines"><div class="form sale-line"><div class="field"><label>Produit</label><select class="saleProduct" required></select></div><div class="field"><label>Quantité</label><input class="saleQty" type="number" min="0.001" step="any" value="1" required></div><button type="button" class="removeSaleLine">Retirer</button></div></div>
+  <div class="field"><label>Rechercher un produit pour la vente</label><input id="saleProductSearch" type="search" placeholder="Nom du produit…"></div><div id="saleLines"><div class="form sale-line"><div class="field"><label>Produit</label><select class="saleProduct" required></select></div><div class="field"><label>Quantité</label><input class="saleQty" type="number" min="0.001" step="any" value="1" required></div><button type="button" class="removeSaleLine">Retirer</button></div></div>
   <div class="row"><button type="button" id="addSaleLine">+ Ajouter un autre produit</button><div class="field"><label>Client (obligatoire si crédit)</label><select id="sCustomer"><option value="">Client comptant / aucun</option></select></div></div>
   <div class="form"><div class="field"><label>Mode de paiement</label><select id="sMethod"><option value="cash">Espèces</option><option value="mobile">Mobile Money</option><option value="mixed">Mixte</option><option value="credit">Crédit</option></select></div><div class="field"><label>Montant reçu en espèces</label><input id="sCash" type="number" min="0" step="any" value="0"></div><div class="field"><label>Montant reçu par Mobile Money</label><input id="sMobile" type="number" min="0" step="any" value="0"></div></div>
   <div class="notice ok" id="salePreview">Total : — · Reçu : — · Crédit : —</div><button class="primary write-action">Valider la vente</button>
