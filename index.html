@@ -97,7 +97,7 @@
   <div class="form"><div class="field"><label>Mode de paiement</label><select id="sMethod"><option value="cash">Espèces</option><option value="mobile">Mobile Money</option><option value="mixed">Mixte</option><option value="credit">Crédit</option></select></div><div class="field"><label>Montant reçu en espèces</label><input id="sCash" type="number" min="0" step="any" value="0"></div><div class="field"><label>Montant reçu par Mobile Money</label><input id="sMobile" type="number" min="0" step="any" value="0"></div></div>
   <div class="notice ok" id="salePreview">Total : — · Reçu : — · Crédit : —</div><button class="primary write-action">Valider la vente</button>
  </form></div>
- <div class="panel"><h3>Historique des ventes</h3><div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Total</th><th>Espèces</th><th>Mobile Money</th><th>Crédit</th></tr></thead><tbody id="salesRows"></tbody></table></div></div>
+ <div class="grid"><div class="card"><div class="muted">Ventes aujourd’hui</div><div class="big" id="managerSalesToday">0</div></div><div class="card"><div class="muted">Ventes cette semaine</div><div class="big" id="managerSalesWeek">0</div></div><div class="card"><div class="muted">Ventes ce mois</div><div class="big" id="managerSalesMonth">0</div></div></div><div class="panel"><h3>Historique des ventes</h3><div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Total</th><th>Espèces</th><th>Mobile Money</th><th>Crédit</th></tr></thead><tbody id="salesRows"></tbody></table></div></div>
 </section>
 
 <section id="purchases" class="view hidden">
@@ -234,8 +234,8 @@ function subPlanLabel() {
 }
 function showPage(id) {
   var _a;
-  if (isManager && id !== "sales") {
-    id = "dashboard";
+  if (isManager && !["sales", "customers", "credits", "expenses"].includes(id)) {
+    id = "sales";
   }
   document.querySelectorAll(".view").forEach((x) => x.classList.add("hidden"));
   (_a = $(id)) == null ? void 0 : _a.classList.remove("hidden");
@@ -464,7 +464,10 @@ $("shopSearch").addEventListener("input", renderShopOptions);
 function applyShopRole() {
   isManager = !!shop && shop.owner_id !== user.id;
   $("managersNav").classList.toggle("hidden", isManager);
-  document.querySelectorAll('#nav button[data-page="expenses"],#nav button[data-page="cash"],#nav button[data-page="reports"]').forEach((b) => b.classList.toggle("hidden", isManager));
+  document.querySelectorAll("#nav button").forEach((b) => {
+    const page = b.dataset.page;
+    b.classList.toggle("hidden", isManager && !["sales", "customers", "credits", "expenses"].includes(page));
+  });
   const productForm = $("productForm");
   if (productForm) productForm.closest(".panel").classList.toggle("hidden", isManager);
   document.querySelectorAll("#dashboard .grid .card").forEach((c, i) => { if ([0,1,3,4,7].includes(i)) c.classList.toggle("hidden", isManager); });
@@ -473,7 +476,7 @@ function applyShopRole() {
   $("subscription").classList.toggle("manager-hidden", isManager);
   document.querySelectorAll("#nav button").forEach((b) => {
     const page = b.dataset.page;
-    b.classList.toggle("hidden", isManager && page !== "sales");
+    b.classList.toggle("hidden", isManager && !["sales", "customers", "credits", "expenses"].includes(page));
   });
   $("shopSelect").disabled = shops.length < 2;
   $("exportBackup").hidden = isManager;
@@ -549,13 +552,13 @@ async function loadAll() {
   } else managerCanTransact = false;
   const result = await Promise.all([
     fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,stock_quantity,minimum_stock,currency,created_at"),
-    isManager ? Promise.resolve([]) : fetchAllRows("customers", shopId),
+    fetchAllRows("customers", shopId),
     fetchAllRows("sales", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("purchases", shopId),
-    isManager ? Promise.resolve([]) : fetchAllRows("expenses", shopId),
+    fetchAllRows("expenses", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("cash_movements", shopId),
-    isManager ? Promise.resolve([]) : fetchAllRows("customer_debts", shopId),
-    isManager ? Promise.resolve([]) : fetchAllRows("debt_repayments", shopId),
+    fetchAllRows("customer_debts", shopId),
+    fetchAllRows("debt_repayments", shopId),
     isManager ? Promise.resolve({data:null,error:null}) : db.from("shop_subscriptions").select("*").eq("shop_id", shopId).maybeSingle(),
     isManager ? Promise.resolve({data:[],error:null}) : db.from("subscription_plans").select("*").eq("active", true).order("monthly_price"),
     isManager ? Promise.resolve([]) : fetchAllRows("subscription_payments", shopId)
@@ -611,6 +614,14 @@ function render() {
   $("productCount").textContent = cache.products.length + " r\xE9f\xE9rence(s)";
   $("productsRows").innerHTML = cache.products.map((p) => `<tr><td>${esc(p.name)}</td><td>${money(p.purchase_price)}</td><td>${money(p.sale_price)}</td><td>${Number(p.stock_quantity)}</td><td>${Number(p.minimum_stock)}</td><td><span class="status ${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "pending" : ""}">${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "\xC0 r\xE9approvisionner" : "Normal"}</span></td><td><button class="danger" onclick="deleteProduct('${p.id}')">Supprimer</button></td></tr>`).join("") || '<tr><td colspan="7">Aucun produit enregistr\xE9.</td></tr>';
   $("customersRows").innerHTML = cache.customers.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.phone || "\u2014")}</td><td>${esc(c.address || "\u2014")}</td></tr>`).join("") || '<tr><td colspan="3">Aucun client enregistr\xE9.</td></tr>';
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekStart = new Date(todayStart); weekStart.setDate(todayStart.getDate() - ((todayStart.getDay() + 6) % 7));
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const salesSince = (start) => cache.sales.filter(x => new Date(x.created_at) >= start).reduce((sum,x) => sum + Number(x.total_amount || 0), 0);
+  $("managerSalesToday").textContent = money(salesSince(todayStart));
+  $("managerSalesWeek").textContent = money(salesSince(weekStart));
+  $("managerSalesMonth").textContent = money(salesSince(monthStart));
   $("salesRows").innerHTML = cache.sales.map((s) => {
     const c = cache.customers.find((x) => x.id === s.customer_id);
     return `<tr><td>${dateFmt(s.created_at)}</td><td>${esc((c == null ? void 0 : c.name) || "Comptant")}</td><td>${money(s.total_amount)}</td><td>${money(s.cash_amount)}</td><td>${money(s.mobile_money_amount)}</td><td>${money(s.credit_amount)}</td></tr>`;
