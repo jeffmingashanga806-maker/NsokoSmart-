@@ -190,7 +190,7 @@ const SUPABASE_KEY = "sb_publishable_WQgs1FUMGmZ32nBrHoB8cw_184ala6e";
 const AUTH_FLOW = ((location.hash + location.search).match(/type=(invite|recovery)/) || [])[1] || null;
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
-let user = null, shops = [], shop = null, isAdmin = false, isManager = false, cache = { products: [], customers: [], sales: [], saleItems: [], purchases: [], purchaseItems: [], expenses: [], cash: [], debts: [], repayments: [], subscription: null, plans: [], subPayments: [] };
+let user = null, shops = [], shop = null, isAdmin = false, isManager = false, managerCanTransact = false, saleSearchTerm = "", cache = { products: [], customers: [], sales: [], saleItems: [], purchases: [], purchaseItems: [], expenses: [], cash: [], debts: [], repayments: [], subscription: null, plans: [], subPayments: [] };
 const pageTitles = { dashboard: "Tableau de bord", supervision: "Supervision \xE0 distance", products: "Produits et stock", customers: "Clients", sales: "Ventes", purchases: "Achats et r\xE9approvisionnement", expenses: "D\xE9penses", credits: "Cr\xE9dits clients", cash: "Caisse", reports: "Rapports", subscription: "Abonnement", settings: "Param\xE8tres", admin: "Administration", managers: "Gestion des g\xE9rants" };
 function toast(s) {
   $("toast").textContent = s;
@@ -438,7 +438,7 @@ async function loadShops() {
   const { data, error } = await db.from("shops").select("id,name,currency,created_at,owner_id").order("created_at");
   if (error) throw error;
   shops = data || [];
-  $("shopSelect").innerHTML = shops.map((s) => `<option value="${s.id}">${esc(s.name)} \xB7 ${s.currency}</option>`).join("") || '<option value="">Aucune boutique</option>';
+  renderShopOptions();
   if (!shops.length) {
     shop = null;
     showPage("settings");
@@ -451,10 +451,21 @@ async function loadShops() {
   applyShopRole();
   await loadAll();
 }
+function renderShopOptions() {
+  const q = $("shopSearch").value.trim().toLocaleLowerCase("fr");
+  const currentId = shop?.id || $("shopSelect").value;
+  const visible = shops.filter(x => !q || x.name.toLocaleLowerCase("fr").includes(q) || x.currency.toLowerCase().includes(q));
+  const keep = currentId && !visible.some(x => x.id === currentId) ? shops.find(x => x.id === currentId) : null;
+  const list = keep ? [keep, ...visible] : visible;
+  $("shopSelect").innerHTML = list.map(x => `<option value="${x.id}">${esc(x.name)} · ${x.currency}</option>`).join("") || '<option value="">Aucune boutique trouvée</option>';
+  if (currentId && list.some(x => x.id === currentId)) $("shopSelect").value = currentId;
+}
+$("shopSearch").addEventListener("input", renderShopOptions);
 function applyShopRole() {
   isManager = !!shop && shop.owner_id !== user.id;
   $("managersNav").classList.toggle("hidden", isManager);
-  document.querySelectorAll('#nav button[data-page="purchases"],#nav button[data-page="expenses"],#nav button[data-page="cash"],#nav button[data-page="reports"]').forEach((b) => b.classList.toggle("hidden", isManager));
+  document.querySelectorAll('#nav button[data-page="expenses"],#nav button[data-page="cash"],#nav button[data-page="reports"]').forEach((b) => b.classList.toggle("hidden", isManager));
+  $("pCostField").classList.toggle("hidden", isManager);
   document.querySelectorAll("#dashboard .grid .card").forEach((c, i) => { if ([0,1,3,4,7].includes(i)) c.classList.toggle("hidden", isManager); });
   $("shopForm").closest(".panel").classList.toggle("hidden", isManager);
   $("subscription").classList.toggle("manager-hidden", isManager);
@@ -523,6 +534,11 @@ async function fetchRowsByIds(table, key, ids, columns = "*") {
 async function loadAll() {
   if (!shop) return;
   const shopId = shop.id;
+  if (isManager) {
+    const { data, error } = await db.rpc("shop_subscription_is_valid", { p_shop_id: shopId });
+    if (error) throw error;
+    managerCanTransact = !!data;
+  } else managerCanTransact = false;
   const result = await Promise.all([
     fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,stock_quantity,minimum_stock,currency,created_at"),
     fetchAllRows("customers", shopId),
@@ -561,7 +577,7 @@ async function loadAll() {
   if (isAdmin && $("admin").classList.contains("view") && !$("admin").classList.contains("hidden")) await loadAdmin();
 }
 function updateWriteControls() {
-  const valid = subValid();
+  const valid = isManager ? managerCanTransact : subValid();
   document.querySelectorAll(".write-action").forEach((b) => b.disabled = !valid);
   const alert = $("subscriptionAlert");
   if (valid) {
@@ -710,7 +726,8 @@ function setSaleMethod() {
   refreshSalePreview();
 }
 function saleProductOptions() {
-  const products = cache.products.filter((p) => Number(p.stock_quantity) > 0);
+  const q = saleSearchTerm.trim().toLocaleLowerCase("fr");
+  const products = cache.products.filter((p) => Number(p.stock_quantity) > 0 && (!q || p.name.toLocaleLowerCase("fr").includes(q)));
   return products.map((p) => `<option value="${p.id}">${esc(p.name)} \xB7 ${p.stock_quantity} disponible(s) \xB7 ${money(p.sale_price)}</option>`).join("") || '<option value="">Aucun produit en stock</option>';
 }
 function bindSaleLine(row) {
@@ -757,6 +774,11 @@ function resetSaleLines() {
   first.querySelector(".saleQty").value = 1;
   refreshSaleProductOptions();
 }
+$("saleProductSearch").addEventListener("input", () => { saleSearchTerm = $("saleProductSearch").value; refreshSaleProductOptions(); });
+$("productSearch").addEventListener("input", () => {
+  const q = $("productSearch").value.trim().toLocaleLowerCase("fr");
+  $("productsRows").querySelectorAll("tr").forEach(tr => { tr.hidden = !!q && !tr.textContent.toLocaleLowerCase("fr").includes(q); });
+});
 $("addSaleLine").onclick = addSaleLine;
 bindSaleLine(document.querySelector(".sale-line"));
 $("sMethod").onchange = setSaleMethod;
