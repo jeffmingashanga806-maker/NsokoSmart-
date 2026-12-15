@@ -234,6 +234,14 @@ function subPlanLabel() {
 }
 function showPage(id) {
   var _a;
+  if (id === "admin" && !isAdmin) {
+    toast("Accès réservé à l'administrateur de NsokoSmart.");
+    id = isManager ? "sales" : "dashboard";
+  }
+  if (id === "managers" && isManager) {
+    toast("Accès réservé au propriétaire de la boutique.");
+    id = "sales";
+  }
   if (isManager && !["sales", "customers", "credits", "expenses"].includes(id)) {
     id = "sales";
   }
@@ -466,7 +474,10 @@ function applyShopRole() {
   $("managersNav").classList.toggle("hidden", isManager);
   document.querySelectorAll("#nav button").forEach((b) => {
     const page = b.dataset.page;
-    b.classList.toggle("hidden", isManager && !["sales", "customers", "credits", "expenses"].includes(page));
+    const restrictedForManager = isManager && !["sales", "customers", "credits", "expenses"].includes(page);
+    const restrictedForNonAdmin = page === "admin" && !isAdmin;
+    const restrictedForManagerManagement = page === "managers" && isManager;
+    b.classList.toggle("hidden", restrictedForManager || restrictedForNonAdmin || restrictedForManagerManagement);
   });
   const productForm = $("productForm");
   if (productForm) productForm.closest(".panel").classList.toggle("hidden", isManager);
