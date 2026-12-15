@@ -482,9 +482,8 @@ function applyShopRole() {
   $("exportBackup").hidden = isManager;
   $("restoreBackup").hidden = isManager;
   $("resetShop").closest(".panel").hidden = isManager;
-  $("sCustomer").closest(".field").classList.toggle("hidden", isManager);
-  if (isManager) $("sMethod").querySelector('option[value="credit"]').disabled = true;
-  else $("sMethod").querySelector('option[value="credit"]').disabled = false;
+  $("sCustomer").closest(".field").classList.remove("hidden");
+  $("sMethod").querySelector('option[value="credit"]').disabled = false;
   if (isManager) showPage("sales");
 }
 $("shopSelect").onchange = async () => {
