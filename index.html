@@ -454,6 +454,8 @@ async function loadShops() {
 function applyShopRole() {
   isManager = !!shop && shop.owner_id !== user.id;
   $("managersNav").classList.toggle("hidden", isManager);
+  document.querySelectorAll('#nav button[data-page="purchases"],#nav button[data-page="expenses"],#nav button[data-page="cash"],#nav button[data-page="reports"]').forEach((b) => b.classList.toggle("hidden", isManager));
+  document.querySelectorAll("#dashboard .grid .card").forEach((c, i) => { if ([0,1,3,4,7].includes(i)) c.classList.toggle("hidden", isManager); });
   $("shopForm").closest(".panel").classList.toggle("hidden", isManager);
   $("subscription").classList.toggle("manager-hidden", isManager);
   document.querySelectorAll('#nav button[data-page="subscription"],#nav button[data-page="settings"],#nav button[data-page="supervision"]').forEach((b) => b.classList.toggle("hidden", isManager));
@@ -490,10 +492,10 @@ $("shopForm").onsubmit = async (e) => {
   await loadAll();
   showPage("dashboard");
 };
-async function fetchAllRows(table, shopId, order = "created_at") {
+async function fetchAllRows(table, shopId, order = "created_at", columns = "*") {
   let all = [], start = 0;
   while (true) {
-    let q = db.from(table).select("*");
+    let q = db.from(table).select(columns);
     if (shopId) q = q.eq("shop_id", shopId);
     if (order) q = q.order(order, { ascending: false });
     const { data, error } = await q.range(start, start + 999);
@@ -504,12 +506,12 @@ async function fetchAllRows(table, shopId, order = "created_at") {
   }
   return all;
 }
-async function fetchRowsByIds(table, key, ids) {
+async function fetchRowsByIds(table, key, ids, columns = "*") {
   let all = [];
   for (let i = 0; i < ids.length; i += 100) {
     let start = 0;
     while (true) {
-      const { data, error } = await db.from(table).select("*").in(key, ids.slice(i, i + 100)).range(start, start + 999);
+      const { data, error } = await db.from(table).select(columns).in(key, ids.slice(i, i + 100)).range(start, start + 999);
       if (error) throw error;
       all.push(...data || []);
       if (!data || data.length < 1e3) break;
@@ -522,16 +524,16 @@ async function loadAll() {
   if (!shop) return;
   const shopId = shop.id;
   const result = await Promise.all([
-    fetchAllRows("products", shopId),
+    fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,stock_quantity,minimum_stock,currency,created_at"),
     fetchAllRows("customers", shopId),
     fetchAllRows("sales", shopId),
-    fetchAllRows("purchases", shopId),
-    fetchAllRows("expenses", shopId),
-    fetchAllRows("cash_movements", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("purchases", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("expenses", shopId),
+    isManager ? Promise.resolve([]) : fetchAllRows("cash_movements", shopId),
     fetchAllRows("customer_debts", shopId),
     fetchAllRows("debt_repayments", shopId),
-    db.from("shop_subscriptions").select("*").eq("shop_id", shopId).maybeSingle(),
-    db.from("subscription_plans").select("*").eq("active", true).order("monthly_price"),
+    isManager ? Promise.resolve({data:null,error:null}) : db.from("shop_subscriptions").select("*").eq("shop_id", shopId).maybeSingle(),
+    isManager ? Promise.resolve({data:[],error:null}) : db.from("subscription_plans").select("*").eq("active", true).order("monthly_price"),
     isManager ? Promise.resolve([]) : fetchAllRows("subscription_payments", shopId)
   ]);
   if ((shop == null ? void 0 : shop.id) !== shopId) return;
@@ -541,7 +543,20 @@ async function loadAll() {
   cache.plans = result[9].data || [];
   cache.subPayments = result[10];
   const saleIds = cache.sales.map((x) => x.id), purchaseIds = cache.purchases.map((x) => x.id);
-  [cache.saleItems, cache.purchaseItems] = await Promise.all([saleIds.length ? fetchRowsByIds("sale_items", "sale_id", saleIds) : [], purchaseIds.length ? fetchRowsByIds("purchase_items", "purchase_id", purchaseIds) : []]);
+  [cache.saleItems, cache.purchaseItems] = await Promise.all([
+    saleIds.length ? fetchRowsByIds("sale_items", "sale_id", saleIds, "id,sale_id,product_id,product_name,quantity,unit_price,line_total") : [],
+    isManager || !purchaseIds.length ? [] : fetchRowsByIds("purchase_items", "purchase_id", purchaseIds, "id,purchase_id,product_id,product_name,quantity,line_total")
+  ]);
+  if (!isManager) {
+    const { data: costs, error: costsError } = await db.rpc("owner_financial_costs", { p_shop_id: shopId });
+    if (costsError) throw costsError;
+    const productCosts = new Map((costs?.products || []).map(x => [x.id, Number(x.purchase_price || 0)]));
+    const saleCosts = new Map((costs?.sale_items || []).map(x => [x.id, Number(x.unit_cost || 0)]));
+    const purchaseCosts = new Map((costs?.purchase_items || []).map(x => [x.id, Number(x.unit_cost || 0)]));
+    cache.products = cache.products.map(x => ({...x, purchase_price: productCosts.get(x.id) || 0}));
+    cache.saleItems = cache.saleItems.map(x => ({...x, unit_cost: saleCosts.get(x.id) || 0}));
+    cache.purchaseItems = cache.purchaseItems.map(x => ({...x, unit_cost: purchaseCosts.get(x.id) || 0}));
+  }
   render();
   if (isAdmin && $("admin").classList.contains("view") && !$("admin").classList.contains("hidden")) await loadAdmin();
 }
