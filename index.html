@@ -234,7 +234,7 @@ function subPlanLabel() {
 }
 function showPage(id) {
   var _a;
-  if (isManager && ["managers", "subscription", "settings", "supervision", "admin"].includes(id)) {
+  if (isManager && !["dashboard", "sales"].includes(id)) {
     id = "dashboard";
   }
   document.querySelectorAll(".view").forEach((x) => x.classList.add("hidden"));
@@ -465,11 +465,16 @@ function applyShopRole() {
   isManager = !!shop && shop.owner_id !== user.id;
   $("managersNav").classList.toggle("hidden", isManager);
   document.querySelectorAll('#nav button[data-page="expenses"],#nav button[data-page="cash"],#nav button[data-page="reports"]').forEach((b) => b.classList.toggle("hidden", isManager));
-  $("pCostField").classList.toggle("hidden", isManager);
+  const productForm = $("productForm");
+  if (productForm) productForm.closest(".panel").classList.toggle("hidden", isManager);
   document.querySelectorAll("#dashboard .grid .card").forEach((c, i) => { if ([0,1,3,4,7].includes(i)) c.classList.toggle("hidden", isManager); });
-  $("shopForm").closest(".panel").classList.toggle("hidden", isManager);
+  const shopForm = $("shopForm");
+  if (shopForm) shopForm.closest(".panel").classList.toggle("hidden", isManager);
   $("subscription").classList.toggle("manager-hidden", isManager);
-  document.querySelectorAll('#nav button[data-page="subscription"],#nav button[data-page="settings"],#nav button[data-page="supervision"]').forEach((b) => b.classList.toggle("hidden", isManager));
+  document.querySelectorAll("#nav button").forEach((b) => {
+    const page = b.dataset.page;
+    b.classList.toggle("hidden", isManager && !["dashboard", "sales"].includes(page));
+  });
   $("shopSelect").disabled = shops.length < 2;
   $("exportBackup").hidden = isManager;
   $("restoreBackup").hidden = isManager;
