@@ -77,7 +77,7 @@
  <div class="panel"><h3>Ajouter un produit</h3><form id="productForm" class="form">
   <div class="field"><label>Nom du produit</label><input id="pName" maxlength="120" required></div>
   <div class="field"><label>Prix d'achat (<span class="currencyLabel"></span>)</label><input id="pCost" type="number" min="0" step="any" required></div>
-  <div class="field"><label>Prix de vente (<span class="currencyLabel"></span>)</label><input id="pPrice" type="number" min="0.01" step="any" required></div>
+  <div class="field"><label>Prix de vente habituel (<span class="currencyLabel"></span>)</label><input id="pPrice" type="number" min="0.01" step="any" required></div><div class="field"><label>Prix de vente minimum</label><input id="pPriceMin" type="number" min="0.01" step="any" required></div><div class="field"><label>Prix de vente maximum</label><input id="pPriceMax" type="number" min="0.01" step="any" required></div>
   <div class="field"><label>Stock initial</label><input id="pQty" type="number" min="0" step="any" value="0" required></div>
   <div class="field"><label>Seuil d'alerte</label><input id="pMin" type="number" min="0" step="any" value="5" required></div>
   <button class="primary write-action">Enregistrer</button>
@@ -92,7 +92,7 @@
 
 <section id="sales" class="view hidden">
  <div class="panel"><h3>Enregistrer une vente</h3><form id="saleForm">
-  <div class="field"><label>Rechercher un produit pour la vente</label><input id="saleProductSearch" type="search" placeholder="Nom du produit…"></div><div id="saleLines"><div class="form sale-line"><div class="field"><label>Produit</label><select class="saleProduct" required></select></div><div class="field"><label>Quantité</label><input class="saleQty" type="number" min="0.001" step="any" value="1" required></div><button type="button" class="removeSaleLine">Retirer</button></div></div>
+  <div class="field"><label>Rechercher un produit pour la vente</label><input id="saleProductSearch" type="search" placeholder="Nom du produit…"></div><div id="saleLines"><div class="form sale-line"><div class="field"><label>Produit</label><select class="saleProduct" required></select></div><div class="field"><label>Prix unitaire appliqué</label><input class="salePrice" type="number" min="0.01" step="any" required></div><div class="field"><label>Quantité</label><input class="saleQty" type="number" min="0.001" step="any" value="1" required></div><button type="button" class="removeSaleLine">Retirer</button></div></div>
   <div class="row"><button type="button" id="addSaleLine">+ Ajouter un autre produit</button><div class="field"><label>Client (obligatoire si crédit)</label><select id="sCustomer"><option value="">Client comptant / aucun</option></select></div></div>
   <div class="form"><div class="field"><label>Mode de paiement</label><select id="sMethod"><option value="cash">Espèces</option><option value="mobile">Mobile Money</option><option value="mixed">Mixte</option><option value="credit">Crédit</option></select></div><div class="field"><label>Montant reçu en espèces</label><input id="sCash" type="number" min="0" step="any" value="0"></div><div class="field"><label>Montant reçu par Mobile Money</label><input id="sMobile" type="number" min="0" step="any" value="0"></div></div>
   <div class="notice ok" id="salePreview">Total : — · Reçu : — · Crédit : —</div><button class="primary write-action">Valider la vente</button>
@@ -561,7 +561,7 @@ async function loadAll() {
     managerCanTransact = !!data;
   } else managerCanTransact = false;
   const result = await Promise.all([
-    fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,stock_quantity,minimum_stock,currency,created_at"),
+    fetchAllRows("products", shopId, "created_at", "id,shop_id,name,sale_price,sale_price_min,sale_price_max,stock_quantity,minimum_stock,currency,created_at"),
     fetchAllRows("customers", shopId),
     fetchAllRows("sales", shopId),
     isManager ? Promise.resolve([]) : fetchAllRows("purchases", shopId),
@@ -693,7 +693,9 @@ function render() {
 $("productForm").onsubmit = async (e) => {
   e.preventDefault();
   if (!shop) return;
-  const args = { p_shop_id: shop.id, p_name: $("pName").value.trim(), p_purchase_price: Number($("pCost").value), p_sale_price: Number($("pPrice").value), p_stock_quantity: Number($("pQty").value), p_minimum_stock: Number($("pMin").value) };
+  const regular = Number($("pPrice").value), minPrice = Number($("pPriceMin").value), maxPrice = Number($("pPriceMax").value);
+  if (!(minPrice > 0 && maxPrice >= minPrice && regular >= minPrice && regular <= maxPrice)) { toast("Le prix habituel doit être compris entre le minimum et le maximum."); return; }
+  const args = { p_shop_id: shop.id, p_name: $("pName").value.trim(), p_purchase_price: Number($("pCost").value), p_sale_price: regular, p_stock_quantity: Number($("pQty").value), p_minimum_stock: Number($("pMin").value), p_sale_price_min: minPrice, p_sale_price_max: maxPrice };
   const { error } = await db.rpc("create_product", args);
   if (error) {
     toast("Produit non enregistr\xE9 : " + error.message);
@@ -727,12 +729,12 @@ $("customerForm").onsubmit = async (e) => {
   await loadAll();
 };
 function getSaleLines() {
-  return [...document.querySelectorAll(".sale-line")].map((row) => ({ product_id: row.querySelector(".saleProduct").value, quantity: Number(row.querySelector(".saleQty").value || 0) })).filter((x) => x.product_id && x.quantity > 0);
+  return [...document.querySelectorAll(".sale-line")].map((row) => ({ product_id: row.querySelector(".saleProduct").value, quantity: Number(row.querySelector(".saleQty").value || 0), unit_price: Number(row.querySelector(".salePrice").value || 0) })).filter((x) => x.product_id && x.quantity > 0);
 }
 function saleTotal() {
   return getSaleLines().reduce((sum, line) => {
     const p = cache.products.find((x) => x.id === line.product_id);
-    return sum + (p ? Number(p.sale_price) * line.quantity : 0);
+    return sum + (p ? Number(line.unit_price || p.sale_price) * line.quantity : 0);
   }, 0);
 }
 function refreshSalePreview() {
@@ -760,10 +762,12 @@ function saleProductOptions() {
   return products.map((p) => `<option value="${p.id}">${esc(p.name)} \xB7 ${p.stock_quantity} disponible(s) \xB7 ${money(p.sale_price)}</option>`).join("") || '<option value="">Aucun produit en stock</option>';
 }
 function bindSaleLine(row) {
-  row.querySelector(".saleProduct").addEventListener("change", () => {
-    if ($("sMethod").value !== "mixed") setSaleMethod();
-    else refreshSalePreview();
-  });
+  const productSelect = row.querySelector(".saleProduct"), priceInput = row.querySelector(".salePrice");
+  const syncPrice = () => { const p = cache.products.find(x => x.id === productSelect.value); if (p) { priceInput.value = p.sale_price; priceInput.min = p.sale_price_min; priceInput.max = p.sale_price_max; priceInput.title = `Autorisé : ${money(p.sale_price_min)} à ${money(p.sale_price_max)}`; } refreshSalePreview(); };
+  productSelect.addEventListener("change", () => { syncPrice(); if ($("sMethod").value !== "mixed") setSaleMethod(); });
+  priceInput.addEventListener("input", refreshSalePreview);
+  priceInput.addEventListener("change", refreshSalePreview);
+  syncPrice();
   row.querySelector(".saleQty").addEventListener("input", refreshSalePreview);
   row.querySelector(".saleQty").addEventListener("change", () => {
     if ($("sMethod").value !== "mixed") setSaleMethod();
@@ -830,6 +834,8 @@ $("saleForm").onsubmit = async (e) => {
     toast("Une quantit\xE9 d\xE9passe le stock disponible.");
     return;
   }
+  const invalidPrice = items.find(x => { const p = cache.products.find(y => y.id === x.product_id); return !p || x.unit_price < Number(p.sale_price_min) || x.unit_price > Number(p.sale_price_max); });
+  if (invalidPrice) { const p = cache.products.find(y => y.id === invalidPrice.product_id); toast(`Prix autorisé pour ${p?.name || "ce produit"} : ${money(p?.sale_price_min)} à ${money(p?.sale_price_max)}.`); return; }
   if (cash + mobile > total) {
     toast("Le montant re\xE7u d\xE9passe le total.");
     return;
