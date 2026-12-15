@@ -622,7 +622,7 @@ function render() {
   $("kLowStock").textContent = cache.products.filter((p) => Number(p.stock_quantity) <= Number(p.minimum_stock)).length;
   $("kSubscription").textContent = ((_a = cache.subscription) == null ? void 0 : _a.status) || "\u2014";
   $("productCount").textContent = cache.products.length + " r\xE9f\xE9rence(s)";
-  $("productsRows").innerHTML = cache.products.map((p) => `<tr><td>${esc(p.name)}</td><td>${money(p.purchase_price)}</td><td>${money(p.sale_price)}</td><td>${Number(p.stock_quantity)}</td><td>${Number(p.minimum_stock)}</td><td><span class="status ${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "pending" : ""}">${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "\xC0 r\xE9approvisionner" : "Normal"}</span></td><td><button class="danger" onclick="deleteProduct('${p.id}')">Supprimer</button></td></tr>`).join("") || '<tr><td colspan="7">Aucun produit enregistr\xE9.</td></tr>';
+  $("productsRows").innerHTML = cache.products.map((p) => `<tr><td>${esc(p.name)}</td><td>${money(p.purchase_price)}</td><td>${money(p.sale_price)} <span class="small">(${money(p.sale_price_min)}–${money(p.sale_price_max)})</span></td><td>${Number(p.stock_quantity)}</td><td>${Number(p.minimum_stock)}</td><td><span class="status ${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "pending" : ""}">${Number(p.stock_quantity) <= Number(p.minimum_stock) ? "\xC0 r\xE9approvisionner" : "Normal"}</span></td><td><button class="danger" onclick="deleteProduct('${p.id}')">Supprimer</button></td></tr>`).join("") || '<tr><td colspan="7">Aucun produit enregistr\xE9.</td></tr>';
   $("customersRows").innerHTML = cache.customers.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.phone || "\u2014")}</td><td>${esc(c.address || "\u2014")}</td></tr>`).join("") || '<tr><td colspan="3">Aucun client enregistr\xE9.</td></tr>';
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -759,7 +759,7 @@ function setSaleMethod() {
 function saleProductOptions() {
   const q = saleSearchTerm.trim().toLocaleLowerCase("fr");
   const products = cache.products.filter((p) => Number(p.stock_quantity) > 0 && (!q || p.name.toLocaleLowerCase("fr").includes(q)));
-  return products.map((p) => `<option value="${p.id}">${esc(p.name)} \xB7 ${p.stock_quantity} disponible(s) \xB7 ${money(p.sale_price)}</option>`).join("") || '<option value="">Aucun produit en stock</option>';
+  return products.map((p) => `<option value="${p.id}">${esc(p.name)} \xB7 ${p.stock_quantity} disponible(s) \xB7 ${money(p.sale_price_min)}–${money(p.sale_price_max)}</option>`).join("") || '<option value="">Aucun produit en stock</option>';
 }
 function bindSaleLine(row) {
   const productSelect = row.querySelector(".saleProduct"), priceInput = row.querySelector(".salePrice");
